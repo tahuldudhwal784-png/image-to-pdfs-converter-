@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Image to PDFs</title>
+
+<!-- Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.js"></script>
+<script>if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.js";}</script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+<!-- Icons -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+
+<style>
+  :root{
+    --bg:#0b0f19;--panel:#0f152b;--muted:#a8b0c2;--text:#e8eef7;--accent:#16a34a;--line:#1b2440;
+    --card:#11341f; --card-border:#1f6d3b; --card-hover:#14532d;
+  }
+  [data-theme="light"]{
+    --bg:#f7f8fb;--panel:#ffffff;--muted:#475569;--text:#0d1321;--accent:#16a34a;--line:#e6e8ef;
+    --card:#e8f7ec; --card-border:#bde7ca; --card-hover:#d9f1e1;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+  header.topbar{
+    position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--panel);border-bottom:1px solid var(--line)
+  }
+  .brand{font-weight:800}
+  .userbox{display:flex;align-items:center;gap:8px}
+  .badge{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px}
+  .btn{background:var(--accent);border:0;color:#fff;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+  .btn.secondary{background:#14532d}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:inherit;padding:8px 10px}
+  .btn.warn{background:#ef4444}
+  .container{max-width:1120px;margin:0 auto;padding:14px 14px 110px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .card{
+    background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:18px;text-align:center;cursor:pointer;transition:.12s;box-shadow:0 6px 20px rgba(0,0,0,.08);
+  }
+  .card:hover{transform:translateY(-4px);background:var(--card-hover)}
+  .card i{font-size:28px;margin-bottom:10px;display:block}
+  .muted{color:var(--muted);font-size:13px}
+  .section{display:none}
+  .section.active{display:block}
+  h2{margin:8px 0 12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:10px}
+  input[type=file], select, input[type=number], input[type=text], input[type=password], textarea{
+    background:transparent;border:1px solid var(--line);color:inherit;border-radius:8px;padding:10px;width:100%
+  }
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .col{flex:1 1 220px}
+  .file-list .item{display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:8px}
+  .actions a, .actions button{margin-left:8px}
+  nav.bottombar{
+    position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 0;z-index:9
+  }
+  nav.bottombar button{background:transparent;border:0;color:inherit;font-weight:700;cursor:pointer}
+  .fab{position:fixed;right:18px;bottom:84px;background:var(--accent);border:0;border-radius:50%;width:62px;height:62px;font-size:30px;color:#fff;cursor:pointer;box-shadow:0 10px 25px rgba(0,0,0,.25);z-index:9}
+  .menu{position:fixed;right:18px;bottom:154px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;display:none;z-index:11}
+  .menu button{display:block;width:240px;text-align:left;background:transparent;border:1px solid var(--line);color:inherit;border-radius:10px;padding:10px;margin:6px 4px}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:200}
+  .overlay.active{display:flex}
+  .modal{background:var(--panel);border:1px solid var(--line);border-radius:12px;max-width:1100px;width:96%;padding:16px;max-height:90vh;overflow:auto}
+  .stars{display:flex;gap:6px;font-size:28px;justify-content:center;margin:12px 0}
+  .star{cursor:pointer;opacity:.5}
+  .star.active{opacity:1}
+  /* viewer */
+  .viewerInner{display:flex;gap:12px}
+  .thumbs{width:160px;max-height:72vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--panel)}
+  .thumbs canvas{width:100%;margin:6px 0;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+  .viewer{flex:1;position:relative;border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:72vh;padding:10px;background:#071022}
+  .controlsRow{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .viewer canvas{display:block;margin:0 auto;background:#fff;border-radius:6px}
+  .note{position:absolute;background:rgba(34,197,94,.15);border:1px dashed #16a34a;color:var(--text);padding:4px 6px;border-radius:6px;pointer-events:auto;cursor:move;min-width:40px;min-height:24px}
+  .note textarea{background:transparent;border:0;width:100%;height:100%;color:inherit;resize:none}
+  /* thumbnails for image->pdf tool (reordering) */
+  .thumbList{display:flex;flex-wrap:wrap;gap:8px;border-radius:10px;padding:10px;background:#071029;border:1px solid #143044;max-height:48vh;overflow:auto}
+  .imgThumb{width:110px;background:#0f2433;border:1px solid #164048;border-radius:8px;padding:6px;position:relative;cursor:grab;color:#e9ffef}
+  .imgThumb img{display:block;width:100%;height:80px;object-fit:cover;border-radius:6px}
+  .imgThumb .lbl{font-size:12px;margin-top:6px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .imgThumb .remove{position:absolute;right:6px;top:6px;background:#581c1c;color:#ffe6e6;border:0;border-radius:6px;padding:2px 6px;cursor:pointer}
+  .progressWrap{margin-top:12px;background:#051223;border:1px solid #123047;padding:10px;border-radius:8px}
+  .progressBar{height:12px;background:#0b84ff;border-radius:8px;width:0%}
+  @media (max-width:900px){ .grid{grid-template-columns:repeat(2,1fr);} .viewerInner{flex-direction:column} .thumbs{width:100%;display:flex;overflow:auto} .thumbs canvas{width:120px;flex:0 0 120px} }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><i class="fa-solid fa-file-circle-plus"></i> Image to PDFs</div>
+  <div class="userbox" id="userBox"></div>
+</header>
+
+<div class="container">
+
+  <!-- HOME -->
+  <div id="home" class="section active">
+    <div class="grid">
+      <div class="card" onclick="openTool('imagepdf')">
+        <i class="fa-solid fa-file-pdf"></i>
+        <div>Image → PDF</div>
+        <div class="muted">Photos to a single PDF (up to 100)</div>
+      </div>
+      <div class="card" onclick="startCameraScan()">
+        <i class="fa-solid fa-camera"></i>
+        <div>Scan Document</div>
+        <div class="muted">Open camera & save</div>
+      </div>
+      <div class="card" onclick="openTool('import')">
+        <i class="fa-solid fa-folder-open"></i>
+        <div>Import Files</div>
+        <div class="muted">Add to library</div>
+      </div>
+      <div class="card" onclick="openTool('merge')">
+        <i class="fa-solid fa-object-group"></i>
+        <div>Merge PDFs</div>
+        <div class="muted">Select 2–100 PDFs</div>
+      </div>
+      <div class="card" onclick="openTool('compress')">
+        <i class="fa-solid fa-compress"></i>
+        <div>Compress PDF</div>
+        <div class="muted">Rasterize to reduce size</div>
+      </div>
+      <div class="card" onclick="openTool('pdftojpg')">
+        <i class="fa-regular fa-file-image"></i>
+        <div>PDF → JPG</div>
+        <div class="muted">Export pages as images</div>
+      </div>
+      <div class="card" onclick="openTool('doc2pdf')">
+        <i class="fa-regular fa-file-word"></i>
+        <div>DOC/TXT → PDF</div>
+        <div class="muted">Convert documents</div>
+      </div>
+      <div class="card" onclick="openTool('openpdf')">
+        <i class="fa-solid fa-book-open"></i>
+        <div>Read & Edit PDF</div>
+        <div class="muted">Viewer with add-text & Print</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILES -->
+  <div id="files" class="section">
+    <h2>All Files</h2>
+    <div id="fileList" class="file-list"></div>
+    <div class="muted" style="margin-top:8px">Files saved locally (IndexedDB). You can View / Download / Share / Delete.</div>
+  </div>
+
+  <!-- TOOLS: IMAGE->PDF -->
+  <div id="imagepdf" class="section">
+    <h2><i class="fa-solid fa-file-pdf"></i> Image → PDF (up to 100 images)</h2>
+    <div class="panel">
+      <div class="row">
+        <div class="col"><label class="btn secondary">Select Images<input type="file" id="imgFiles" accept="image/*" multiple style="display:none"></label></div>
+        <div class="col"><label class="muted">Page size</label><select id="ip_page"><option value="a4">A4</option><option value="letter">Letter</option></select></div>
+        <div class="col"><label class="muted">Orientation</label><select id="ip_orient"><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
+        <div class="col"><label class="muted">JPEG quality</label><input type="number" id="ip_q" step="0.1" min="0.2" max="1" value="0.9"></div>
+      </div>
+      <div style="margin-top:10px" class="muted">Drag / drop thumbnails to reorder before conversion.</div>
+      <div id="thumbList" class="thumbList" ondragover="event.preventDefault()"></div>
+      <div style="margin-top:10px" class="row">
+        <button class="btn" id="genImgPdfBtn">Generate PDF</button>
+        <button class="btn ghost" onclick="clearImageThumbs()">Clear</button>
+      </div>
+      <div id="imgProgress" class="progressWrap" style="display:none">
+        <div id="imgProgressLabel" class="muted">Working...</div>
+        <div style="background:#031726;border-radius:8px;margin-top:8px;padding:4px;">
+          <div id="imgProgressBar" class="progressBar" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCAN -->
+  <div id="scan" class="section">
+    <h2><i class="fa-solid fa-camera"></i> Scan Document</h2>
+    <div class="panel">
+      <div class="row">
+        <div class="col"><label class="btn secondary">Open Camera<input type="file" id="scanFiles" accept="image/*" capture="environment" multiple style="display:none"></label></div>
+        <div class="col"><label class="muted"><input type="checkbox" id="scan_enh" checked> Enhance (B/W)</label></div>
+      </div>
+      <div style="margin-top:10px">
+        <button class="btn" onclick="scanToPDF()">Scan & Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMPORT -->
+  <div id="import" class="section">
+    <h2><i class="fa-solid fa-folder-open"></i> Import Files</h2>
+    <div class="panel">
+      <input type="file" id="importFiles" multiple accept="image/*,application/pdf,.docx,.txt">
+      <div style="margin-top:10px"><button class="btn" onclick="importFiles()">Import to Files</button></div>
+    </div>
+  </div>
+
+  <!-- MERGE -->
+  <div id="merge" class="section">
+    <h2><i class="fa-solid fa-object-group"></i> Merge PDFs (up to 100)</h2>
+    <div class="panel">
+      <input type="file" id="mergeFiles" accept="application/pdf" multiple>
+      <div style="margin-top:8px" class="muted">Select 2 to 100 PDF files in the picker (shift/ctrl or mobile multi-select).</div>
+      <div style="margin-top:10px"><button class="btn" onclick="mergePDFs()">Merge & Save</button></div>
+      <div id="mergeProgress" class="progressWrap" style="display:none">
+        <div id="mergeProgressLabel" class="muted">Merging...</div>
+        <div style="background:#031726;border-radius:8px;margin-top:8px;padding:4px;">
+          <div id="mergeProgressBar" class="progressBar" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- COMPRESS -->
+  <div id="compress" class="section">
+    <h2><i class="fa-solid fa-compress"></i> Compress PDF</h2>
+    <div class="panel">
+      <div class="row">
+        <div class="col"><input type="file" id="compressFile" accept="application/pdf"></div>
+        <div class="col"><label class="muted">Render scale</label><input type="number" id="compressScale" step="0.1" min="0.6" max="2.0" value="1.2"></div>
+        <div class="col"><label class="muted">JPEG quality</label><input type="number" id="compressQ" step="0.05" min="0.3" max="0.95" value="0.7"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" onclick="compressPDF()">Compress & Save</button></div>
+      <div class="muted" style="margin-top:8px">Note: this rasterizes pages; text becomes images. Use only for scanned PDFs.</div>
+    </div>
+  </div>
+
+  <!-- PDF->JPG -->
+  <div id="pdftojpg" class="section">
+    <h2><i class="fa-regular fa-file-image"></i> PDF → JPG</h2>
+    <div class="panel">
+      <div class="row">
+        <div class="col"><input type="file" id="pdf2jpgFile" accept="application/pdf"></div>
+        <div class="col"><label class="muted">Scale</label><input type="number" id="pdf2jpgScale" step="0.1" min="0.5" max="3" value="1.5"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn" onclick="pdfToImages()">Render Pages</button> <button id="zipAllBtn" class="btn secondary" onclick="zipAllJPGs()" disabled>Download All (ZIP)</button></div>
+      <div id="jpgPreview" class="file-list" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- DOC->PDF -->
+  <div id="doc2pdf" class="section">
+    <h2><i class="fa-regular fa-file-word"></i> DOC/TXT → PDF</h2>
+    <div class="panel">
+      <input type="file" id="docFile" accept=".docx,.txt">
+      <div style="margin-top:10px"><button class="btn" onclick="docToPDF()">Convert & Save</button></div>
+    </div>
+  </div>
+
+  <!-- VIEW+EDIT PDF -->
+  <div id="openpdf" class="section">
+    <h2><i class="fa-solid fa-book-open"></i> Read & Edit PDF</h2>
+    <div class="panel">
+      <div class="row">
+        <div class="col"><input type="file" id="readerFile" accept="application/pdf"></div>
+        <div class="col">
+          <div class="controlsRow">
+            <button class="btn" onclick="loadPDFForEdit()">Open PDF</button>
+            <button class="btn secondary" onclick="addTextNote()">Add Text</button>
+            <button class="btn" onclick="saveEditedPDF()">Save as New PDF</button>
+            <button class="btn ghost" onclick="printCurrentEditPage()">Print Page</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="viewerWrap" class="viewerInner" style="margin-top:10px;display:none">
+        <div class="thumbs" id="thumbs"></div>
+        <div style="flex:1">
+          <div class="controlsRow" style="justify-content:space-between">
+            <div>
+              <button class="btn ghost" onclick="prevEditPage()">Prev</button>
+              <button class="btn ghost" onclick="nextEditPage()">Next</button>
+              <span id="editPageInfo" class="muted" style="margin-left:10px"></span>
+            </div>
+            <div>
+              <button class="btn ghost" onclick="zoomIn()">Zoom +</button>
+              <button class="btn ghost" onclick="zoomOut()">Zoom -</button>
+            </div>
+          </div>
+          <div class="viewer" id="editViewer">
+            <canvas id="pdfCanvas" style="max-width:100%"></canvas>
+            <div id="textLayer" style="position:absolute;left:10px;top:10px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="muted" style="margin-top:8px">Add text boxes over pages; saving will create a new PDF with added text overlays.</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FAB + Menu -->
+<button class="fab" id="fabBtn"><i class="fa-solid fa-plus"></i></button>
+<div class="menu" id="quickMenu">
+  <button onclick="openTool('imagepdf');hideQuick()"><i class="fa-solid fa-file-pdf"></i> New PDF (Image→PDF)</button>
+  <button onclick="startCameraScan();hideQuick()"><i class="fa-solid fa-camera"></i> Scan Document</button>
+  <button onclick="openTool('import');hideQuick()"><i class="fa-solid fa-folder-open"></i> Import Files</button>
+  <button onclick="openTool('openpdf');hideQuick()"><i class="fa-solid fa-book-open"></i> Read/Edit PDF</button>
+  <button onclick="openRateModal();hideQuick()"><i class="fa-regular fa-star"></i> Rate App</button>
+  <button onclick="shareApp();hideQuick()"><i class="fa-solid fa-share-nodes"></i> Share App</button>
+</div>
+
+<!-- bottom nav -->
+<nav class="bottombar">
+  <button onclick="show('home')"><i class="fa-solid fa-house"></i> Home</button>
+  <button onclick="show('files')"><i class="fa-solid fa-folder-tree"></i> Files</button>
+  <button class="btn ghost" onclick="toggleTheme()" title="Theme"><i class="fa-solid fa-circle-half-stroke"></i></button>
+</nav>
+
+<!-- Viewer modal (open any PDF in app) -->
+<div class="overlay" id="viewerModal">
+  <div class="modal" style="max-width:1100px">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div><strong id="viewerTitle">PDF Viewer</strong></div>
+      <div>
+        <button class="btn ghost" onclick="zoomOutViewer()">-</button>
+        <button class="btn ghost" onclick="zoomInViewer()">+</button>
+        <button class="btn ghost" onclick="prevViewerPage()">Prev</button>
+        <button class="btn ghost" onclick="nextViewerPage()">Next</button>
+        <button class="btn ghost" onclick="printViewerPDF()">Print</button>
+        <button class="btn" onclick="closeViewer()">Close</button>
+      </div>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:12px">
+      <div class="thumbs" id="viewerThumbs" style="width:180px"></div>
+      <div class="viewer" style="flex:1">
+        <canvas id="viewerCanvas"></canvas>
+        <div style="margin-top:8px"><span id="viewerPageNum"></span> / <span id="viewerPageCount"></span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Login, Rate modals -->
+<div class="overlay" id="loginOverlay">
+  <div class="modal">
+    <h3>Login / Sign up</h3>
+    <div class="row" style="margin-top:8px">
+      <div class="col"><input id="authName" placeholder="Username" /></div>
+      <div class="col"><input id="authPass" type="password" placeholder="Password" /></div>
+    </div>
+    <div style="margin-top:10px">
+      <button class="btn" onclick="login()">Login</button>
+      <button class="btn secondary" onclick="signup()">Sign up</button>
+      <button class="btn ghost" onclick="closeLogin()">Cancel</button>
+    </div>
+    <div class="muted" style="margin-top:8px">Local demo credentials (not secure).</div>
+  </div>
+</div>
+
+<div class="overlay" id="rateOverlay">
+  <div class="modal">
+    <h3>Rate this App</h3>
+    <div class="stars" id="stars">
+      <span class="star" data-s="1">★</span>
+      <span class="star" data-s="2">★</span>
+      <span class="star" data-s="3">★</span>
+      <span class="star" data-s="4">★</span>
+      <span class="star" data-s="5">★</span>
+    </div>
+    <div style="margin-top:8px">
+      <button class="btn" onclick="saveRating()">Submit</button>
+      <button class="btn ghost" onclick="closeRate()">Close</button>
+    </div>
+    <div id="rateNote" class="muted" style="margin-top:8px"></div>
+  </div>
+</div>
+
+<script>
+/* ====================================================
+   Core infrastructure: theme, idb, auth, navigation, history
+   ==================================================== */
+const THEME_KEY='spdf_theme';
+function applyTheme(t){ document.documentElement.setAttribute('data-theme', t); localStorage.setItem(THEME_KEY,t); }
+function toggleTheme(){ const cur = localStorage.getItem(THEME_KEY)||'dark'; applyTheme(cur==='dark'?'light':'dark'); }
+
+const DB_NAME='spdf_db', DB_VER=1, STORE='files';
+let idb;
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = (e)=>{ const db=e.target.result; if(!db.objectStoreNames.contains(STORE)){ db.createObjectStore(STORE); } };
+    req.onsuccess = ()=>{ idb=req.result; res(); };
+    req.onerror = ()=>rej(req.error);
+  });
+}
+function idbPut(key, blob){
+  return new Promise((res,rej)=>{
+    const tx=idb.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(blob, key);
+    tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error);
+  });
+}
+function idbGet(key){
+  return new Promise((res,rej)=>{
+    const tx=idb.transaction(STORE,'readonly'); const req=tx.objectStore(STORE).get(key);
+    req.onsuccess=()=>res(req.result); req.onerror=()=>rej(req.error);
+  });
+}
+function idbDelete(key){
+  return new Promise((res,rej)=>{
+    const tx=idb.transaction(STORE,'readwrite'); const req=tx.objectStore(STORE).delete(key);
+    tx.oncomplete=()=>res(); tx.onerror=()=>rej(req.error);
+  });
+}
+
+/* AUTH */
+const LS_USERS='spdf_users', LS_SESSION='spdf_session';
+function genID(){ return 'UID-' + Math.random().toString(36).slice(2,8).toUpperCase(); }
+function getUsers(){ try{return JSON.parse(localStorage.getItem(LS_USERS)||'{}');}catch(e){return{}} }
+function setUsers(u){ localStorage.setItem(LS_USERS, JSON.stringify(u)); }
+function currentSession(){ try{return JSON.parse(localStorage.getItem(LS_SESSION)||'null');}catch(e){return null} }
+function setSession(s){ if(s) localStorage.setItem(LS_SESSION, JSON.stringify(s)); else localStorage.removeItem(LS_SESSION); renderUserBox(); }
+function renderUserBox(){
+  const box=document.getElementById('userBox'); const s=currentSession();
+  if(!s){
+    box.innerHTML = `<button class="btn ghost" onclick="openLogin()"><i class="fa-regular fa-user"></i> Login</button>`;
+  } else {
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="badge"><i class="fa-regular fa-user"></i> ${s.username}</span>
+        <span class="badge"><i class="fa-solid fa-id-card"></i> ${s.userid}</span>
+        <button class="btn ghost" onclick="openRateModal()"><i class="fa-regular fa-star"></i></button>
+        <button class="btn ghost" onclick="shareApp()"><i class="fa-solid fa-share-nodes"></i></button>
+        <button class="btn warn" onclick="logout()"><i class="fa-solid fa-right-from-bracket"></i></button>
+      </div>`;
+  }
+}
+function openLogin(){ document.getElementById('loginOverlay').classList.add('active'); }
+function closeLogin(){ document.getElementById('loginOverlay').classList.remove('active'); }
+function login(){
+  const name=document.getElementById('authName').value.trim(), pass=document.getElementById('authPass').value;
+  const users=getUsers();
+  if(!users[name] || users[name].pass!==pass){ alert('Invalid credentials'); return; }
+  setSession({username:name, userid:users[name].id}); closeLogin();
+}
+function signup(){
+  const name=document.getElementById('authName').value.trim(), pass=document.getElementById('authPass').value;
+  if(!name||!pass){ alert('Enter username & password'); return; }
+  const users=getUsers(); if(users[name]){ alert('User exists, please login'); return; }
+  users[name]={pass,id:genID()}; setUsers(users); setSession({username:name, userid:users[name].id}); closeLogin();
+}
+function logout(){ if(confirm('Logout?')) setSession(null); }
+
+/* NAV + FAB */
+function show(id){ document.querySelectorAll('.section').forEach(s=>s.classList.remove('active')); document.getElementById(id).classList.add('active'); if(id==='files') renderHistory(); }
+function openTool(id){ show(id); }
+const fab=document.getElementById('fabBtn'), menu=document.getElementById('quickMenu');
+fab.addEventListener('click', ()=>{ menu.style.display=(menu.style.display==='block'?'none':'block'); });
+function hideQuick(){ menu.style.display='none'; }
+
+/* HISTORY (meta in LS, blobs in IDB) */
+const MAX_HISTORY=200, META_KEY='spdf_history';
+function loadHistory(){ try{return JSON.parse(localStorage.getItem(META_KEY)||'[]');}catch(e){return[]} }
+function saveHistory(list){ localStorage.setItem(META_KEY, JSON.stringify(list.slice(0,MAX_HISTORY))); }
+async function addToHistory({name, blob}){
+  const key='f_'+Date.now()+'_'+Math.random().toString(36).slice(2,6);
+  await idbPut(key, blob);
+  const item={key,name,size: formatFileSize(blob.size), ts: Date.now(), type: blob.type||'application/pdf'};
+  const list=loadHistory(); list.unshift(item); saveHistory(list); renderHistory();
+  return key;
+}
+async function getBlobURL(key, filename){
+  const blob = await idbGet(key); if(!blob) throw new Error('File not found');
+  return URL.createObjectURL(new File([blob], filename||'file', {type: blob.type||'application/octet-stream'}));
+}
+function renderHistory(){
+  const list=loadHistory(); const wrap=document.getElementById('fileList'); wrap.innerHTML='';
+  if(!list.length){ wrap.innerHTML='<div class="muted">No files yet</div>'; return; }
+  list.forEach((it,idx)=>{
+    const d=document.createElement('div'); d.className='item';
+    d.innerHTML=`
+      <div><strong>${it.name}</strong><div class="muted">${new Date(it.ts).toLocaleString()} • ${it.size}</div></div>
+      <div class="actions">
+        <button class="btn ghost" onclick="downloadItem(${idx})"><i class="fa-solid fa-download"></i> Download</button>
+        <button class="btn" onclick="viewItem(${idx})"><i class="fa-solid fa-eye"></i> View</button>
+        <button class="btn" onclick="shareItem(${idx})"><i class="fa-solid fa-share-nodes"></i> Share</button>
+        <button class="btn warn" onclick="deleteItem(${idx})"><i class="fa-solid fa-trash"></i></button>
+      </div>`;
+    wrap.appendChild(d);
+  });
+}
+async function downloadItem(i){
+  const it=loadHistory()[i]; if(!it) return;
+  const blob = await idbGet(it.key);
+  if(!blob) return alert('File missing');
+  downloadBlob(blob, it.name);
+}
+async function shareItem(i){
+  const it=loadHistory()[i]; if(!it) return;
+  const blob = await idbGet(it.key); if(!blob) return alert('File missing');
+  const file = new File([blob], it.name, {type: blob.type||'application/octet-stream'});
+  if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title: it.name, text:'Shared from Image to PDFs'}); }catch(e){ alert('Share canceled or failed'); }
+  } else {
+    downloadBlob(blob, it.name);
+  }
+}
+async function deleteItem(i){
+  const list=loadHistory(); const it=list[i]; if(!it) return;
+  if(!confirm('Delete this file from app?')) return;
+  await idbDelete(it.key); list.splice(i,1); saveHistory(list); renderHistory();
+}
+function formatFileSize(b){ const x=Number(b); if(x<1024) return x+' B'; if(x<1048576) return (x/1024).toFixed(1)+' KB'; return (x/1048576).toFixed(2)+' MB'; }
+
+/* download helper: triggers download on device */
+function downloadBlob(blob, filename){
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+}
+
+/* ====================================================
+   IMAGE -> PDF (100 images) (thumbnails reorder)
+   ==================================================== */
+const MAX_IMAGES = 100;
+let imageItems = []; // {name,file,dataURL}
+
+const imgFilesInput = document.getElementById('imgFiles');
+const thumbList = document.getElementById('thumbList');
+document.getElementById('genImgPdfBtn').addEventListener('click', generateImagesPDF);
+
+imgFilesInput.addEventListener('change', async ()=>{
+  const files = Array.from(imgFilesInput.files || []);
+  if(!files.length) return;
+  const remaining = MAX_IMAGES - imageItems.length;
+  const toAdd = files.slice(0, remaining);
+  for(const f of toAdd){
+    if(!f.type.startsWith('image/')) continue;
+    const dataURL = await fileToDataURL(f);
+    imageItems.push({name:f.name,file:f,dataURL});
+  }
+  if(files.length > remaining) alert('Added '+remaining+' images (max '+MAX_IMAGES+')');
+  renderImageThumbs();
+  imgFilesInput.value = '';
+});
+
+function renderImageThumbs(){
+  thumbList.innerHTML=''; imageItems.forEach((it,idx)=>{
+    const div=document.createElement('div'); div.className='imgThumb'; div.draggable=true;
+    div.dataset.index=idx;
+    div.innerHTML=`<button class="remove">✕</button><img src="${it.dataURL}"><div class="lbl">${it.name}</div>`;
+    // remove
+    div.querySelector('.remove').addEventListener('click', (e)=>{ e.stopPropagation(); imageItems.splice(idx,1); renderImageThumbs(); });
+    // drag behavior
+    div.addEventListener('dragstart', (e)=>{ e.dataTransfer.setData('text/plain', idx); div.style.opacity='0.6'; });
+    div.addEventListener('dragend', ()=>div.style.opacity='1');
+    div.addEventListener('dragover', (e)=>{ e.preventDefault(); div.style.outline='2px dashed #22c55e'; });
+    div.addEventListener('dragleave', ()=>div.style.outline='none');
+    div.addEventListener('drop', (e)=>{ e.preventDefault(); div.style.outline='none'; const from = Number(e.dataTransfer.getData('text/plain')); const to = Number(div.dataset.index); if(isNaN(from)||isNaN(to)) return; const moved=imageItems.splice(from,1)[0]; imageItems.splice(to,0,moved); renderImageThumbs(); });
+    thumbList.appendChild(div);
+  });
+}
+
+function clearImageThumbs(){ if(confirm('Clear selected images?')){ imageItems=[]; renderImageThumbs(); } }
+
+async function generateImagesPDF(){
+  if(!imageItems.length) return alert('Add images first');
+  document.getElementById('imgProgress').style.display='block';
+  const bar = document.getElementById('imgProgressBar');
+  const label = document.getElementById('imgProgressLabel');
+  bar.style.width='0%'; label.textContent='Starting...';
+  try{
+    const { jsPDF } = window.jspdf;
+    const format = document.getElementById('ip_page').value;
+    const orient = document.getElementById('ip_orient').value;
+    const q = Math.max(0.2, Math.min(1, parseFloat(document.getElementById('ip_q').value)||0.9));
+    const doc = new jsPDF({unit:'mm',format,orientation:orient});
+    const margin = 10;
+    for(let i=0;i<imageItems.length;i++){
+      const it = imageItems[i];
+      label.textContent = `Processing ${i+1}/${imageItems.length}: ${it.name}`;
+      bar.style.width = Math.round((i/imageItems.length)*100) + '%';
+      const bitmap = await createImageBitmap(dataURLtoBlob(it.dataURL));
+      const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
+      const tw = pageW - margin*2, th = pageH - margin*2;
+      const r = bitmap.width/bitmap.height;
+      let dw = tw, dh = th;
+      if(tw/th > r){ dh = th; dw = dh*r; } else { dw = tw; dh = dw/r; }
+      const x = margin + (tw - dw)/2, y = margin + (th - dh)/2;
+      const jpeg = await bitmapToJpegDataURL(bitmap, q);
+      if(i>0) doc.addPage();
+      doc.addImage(jpeg, 'JPEG', x, y, dw, dh, undefined, 'FAST');
+      if(bitmap.close) try{ bitmap.close(); }catch(e){}
+      await sleep(30);
+    }
+    bar.style.width='98%'; label.textContent='Finalizing...';
+    await sleep(200);
+    const blob = doc.output('blob');
+    await addToHistory({name:`images-${Date.now()}.pdf`, blob});
+    label.textContent=`Successfully your file is created — ${formatFileSize(blob.size)}`;
+    bar.style.width='100%';
+    // open viewer automatically
+    viewLatest();
+  }catch(err){ console.error(err); alert('Error generating PDF: '+(err.message||err)); }
+}
+
+/* ====================================================
+   SCAN (uses camera via file input capture)
+   ==================================================== */
+async function startCameraScan(){ openTool('scan'); setTimeout(()=>document.getElementById('scanFiles').click(),120); }
+async function enhanceImage(dataURL){
+  const img = new Image(); await new Promise((r,rej)=>{ img.onload=r; img.onerror=rej; img.src=dataURL; });
+  const c = document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight; const g=c.getContext('2d'); g.drawImage(img,0,0);
+  const d=g.getImageData(0,0,c.width,c.height); const a=d.data; const contrast=1.2, intercept=128*(1-contrast);
+  for(let i=0;i<a.length;i+=4){ let l=(0.299*a[i]+0.587*a[i+1]+0.114*a[i+2]); l=Math.max(0,Math.min(255,contrast*l+intercept)); const t=l>160?255:(l<90?0:l); a[i]=a[i+1]=a[i+2]=t; }
+  g.putImageData(d,0,0); return c.toDataURL('image/jpeg',0.92);
+}
+async function scanToPDF(){
+  const files = Array.from(document.getElementById('scanFiles').files||[]);
+  if(!files.length) return alert('Capture images via camera first');
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:'mm',format:'a4'});
+  for(let i=0;i<files.length;i++){
+    let dataURL = await fileToDataURL(files[i]);
+    if(document.getElementById('scan_enh').checked) dataURL = await enhanceImage(dataURL);
+    const bitmap = await createImageBitmap(dataURLtoBlob(dataURL));
+    const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
+    const margin=12, tw=pageW-margin*2, th=pageH-margin*2, r=bitmap.width/bitmap.height;
+    let dw=tw, dh=th; if(tw/th>r){ dh=th; dw=dh*r; } else { dw=tw; dh=dw/r; }
+    const x=margin+(tw-dw)/2, y=margin+(th-dh)/2;
+    const jpeg = await bitmapToJpegDataURL(bitmap,0.9);
+    if(i>0) doc.addPage();
+    doc.addImage(jpeg,'JPEG',x,y,dw,dh,'','FAST');
+    if(bitmap.close) try{ bitmap.close(); }catch(e){}
+  }
+  const blob = doc.output('blob'); await addToHistory({name:`scan-${Date.now()}.pdf`, blob});
+  alert('Successfully your file is created');
+  viewLatest();
+}
+
+/* ====================================================
+   IMPORT FILES (store in IDB)
+   ==================================================== */
+async function importFiles(){
+  const files = Array.from(document.getElementById('importFiles').files||[]);
+  if(!files.length) return alert('Choose files to import');
+  for(const f of files){
+    const buf = await f.arrayBuffer(); const blob = new Blob([buf], {type: f.type || 'application/octet-stream'});
+    await addToHistory({name: f.name, blob});
+  }
+  alert('Successfully your file(s) are created');
+  renderHistory();
+}
+
+/* ====================================================
+   MERGE PDFs (supports up to 100)
+   ==================================================== */
+async function mergePDFs(){
+  const input = document.getElementById('mergeFiles');
+  const files = Array.from(input.files||[]);
+  if(files.length < 2) return alert('Select at least 2 PDFs to merge');
+  if(files.length > 100) return alert('Max 100 PDFs allowed');
+  document.getElementById('mergeProgress').style.display='block';
+  const bar = document.getElementById('mergeProgressBar'), label = document.getElementById('mergeProgressLabel');
+  bar.style.width='0%'; label.textContent='Starting merge...';
+  try{
+    const merged = await PDFLib.PDFDocument.create();
+    for(let i=0;i<files.length;i++){
+      label.textContent=`Loading ${i+1}/${files.length}: ${files[i].name}`;
+      bar.style.width = Math.round((i/files.length)*100) + '%';
+      const array = await files[i].arrayBuffer();
+      const pdf = await PDFLib.PDFDocument.load(array);
+      const pages = await merged.copyPages(pdf, pdf.getPageIndices());
+      pages.forEach(p=>merged.addPage(p));
+      await sleep(40);
+    }
+    label.textContent='Saving merged PDF...';
+    const bytes = await merged.save();
+    const blob = new Blob([bytes], {type:'application/pdf'});
+    await addToHistory({name:`merged-${Date.now()}.pdf`, blob});
+    label.textContent='Successfully your file is created';
+    bar.style.width='100%';
+    viewLatest();
+  }catch(err){ console.error(err); alert('Merge failed: '+(err.message||err)); }
+}
+
+/* ====================================================
+   COMPRESS (rasterize pages to JPEG inside new PDF)
+   ==================================================== */
+async function compressPDF(){
+  const f = document.getElementById('compressFile').files[0];
+  if(!f) return alert('Choose a PDF');
+  const scale = parseFloat(document.getElementById('compressScale').value)||1.2;
+  const q = parseFloat(document.getElementById('compressQ').value)||0.7;
+  const pdf = await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:'mm',format:'a4'});
+  for(let p=1;p<=pdf.numPages;p++){
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({scale});
+    const canvas = document.createElement('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+    const dataURL = canvas.toDataURL('image/jpeg', q);
+    if(p>1) doc.addPage();
+    const pageW = doc.internal.pageSize.getWidth(), pageH = doc.internal.pageSize.getHeight();
+    const m=10, tw=pageW-m*2, th=pageH-m*2, r=canvas.width/canvas.height;
+    let dw=tw, dh=th; if(tw/th>r){ dh=th; dw=dh*r; } else { dw=tw; dh=dw/r; }
+    const x=m+(tw-dw)/2, y=m+(th-dh)/2;
+    doc.addImage(dataURL,'JPEG',x,y,dw,dh,'','FAST');
+  }
+  const blob = doc.output('blob'); await addToHistory({name:`compressed-${Date.now()}.pdf`, blob});
+  alert('Successfully your file is created');
+  viewLatest();
+}
+
+/* ====================================================
+   PDF -> JPG (render pages using pdf.js)
+   ==================================================== */
+let _pdfJpgImages = [];
+async function pdfToImages(){
+  const f = document.getElementById('pdf2jpgFile').files[0];
+  if(!f) return alert('Choose PDF');
+  const scale = parseFloat(document.getElementById('pdf2jpgScale').value)||1.5;
+  const pdf = await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+  const preview = document.getElementById('jpgPreview'); preview.innerHTML=''; _pdfJpgImages=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({scale});
+    const canvas = document.createElement('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+    const dataURL = canvas.toDataURL('image/jpeg', 0.92);
+    const name = `${(f.name||'pdf').replace(/\.pdf$/i,'')}-p${p}.jpg`;
+    _pdfJpgImages.push({name,dataURL});
+    const row = document.createElement('div'); row.className='item';
+    row.innerHTML = `<div><strong>Page ${p}</strong><div class="muted">${Math.round(canvas.width)}×${Math.round(canvas.height)}</div></div>
+                     <div class="actions"><a class="btn ghost" href="${dataURL}" download="${name}"><i class="fa-solid fa-download"></i> Download JPG</a></div>`;
+    preview.appendChild(row);
+  }
+  document.getElementById('zipAllBtn').disabled = _pdfJpgImages.length===0;
+}
+async function zipAllJPGs(){
+  if(!_pdfJpgImages.length) return;
+  const zip = new JSZip();
+  _pdfJpgImages.forEach(im=> zip.file(im.name, im.dataURL.split(',')[1], {base64:true}));
+  const blob = await zip.generateAsync({type:'blob'});
+  await addToHistory({name:`pages-${Date.now()}.zip`, blob});
+  alert('Successfully your file is created');
+  renderHistory();
+}
+
+/* ====================================================
+   DOC/TXT -> PDF (mammoth)
+   ==================================================== */
+async function docToPDF(){
+  const f = document.getElementById('docFile').files[0];
+  if(!f) return alert('Choose .docx or .txt');
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:'pt',format:'a4'});
+  if(/\.txt$/i.test(f.name)){
+    const txt = await f.text();
+    const div = document.createElement('div'); div.innerHTML = `<pre style="white-space:pre-wrap;font-family:ui-monospace">${escapeHtml(txt)}</pre>`;
+    await doc.html(div, {margin:[40,40,40,40]});
+  } else {
+    const buf = await f.arrayBuffer();
+    const res = await window.mammoth.convertToHtml({arrayBuffer:buf});
+    const div = document.createElement('div'); div.innerHTML = `<div style="font-family:system-ui">${res.value}</div>`;
+    await doc.html(div, {margin:[40,40,40,40]});
+  }
+  const blob = doc.output('blob'); await addToHistory({name:`doc-${Date.now()}.pdf`, blob});
+  alert('Successfully your file is created');
+  viewLatest();
+}
+
+/* ====================================================
+   OCR (Tesseract)
+   ==================================================== */
+async function doOCR(file){
+  if(!file) return alert('Choose an image for OCR');
+  const outText = await Tesseract.recognize(file, 'eng');
+  const text = outText.data.text || '';
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:'pt',format:'a4'});
+  const div = document.createElement('div'); div.innerHTML = `<div style="white-space:pre-wrap;font-family:system-ui">${escapeHtml(text)}</div>`;
+  await doc.html(div, {margin:[40,40,40,40]});
+  const blob = doc.output('blob'); await addToHistory({name:`ocr-${Date.now()}.pdf`, blob});
+  alert('Successfully your file is created');
+  viewLatest();
+}
+
+/* ====================================================
+   VIEWER (embedded using pdf.js) – fixed to avoid white page
+   ==================================================== */
+let viewerState = { pdfDoc: null, pageNum:1, pageCount:0, scale:1.2, currentBlob:null };
+async function openViewerBlob(blob, title){
+  document.getElementById('viewerModal').classList.add('active');
+  document.getElementById('viewerTitle').textContent = title||'PDF Viewer';
+  const array = await blob.arrayBuffer();
+  viewerState.pdfDoc = await pdfjsLib.getDocument({data:new Uint8Array(array)}).promise;
+  viewerState.pageNum = 1; viewerState.pageCount = viewerState.pdfDoc.numPages; viewerState.scale = 1.2;
+  document.getElementById('viewerPageCount').textContent = viewerState.pageCount;
+  viewerState.currentBlob = blob;
+  // render thumbs
+  const thumbs = document.getElementById('viewerThumbs'); thumbs.innerHTML = '';
+  for(let p=1;p<=viewerState.pageCount;p++){
+    const page = await viewerState.pdfDoc.getPage(p);
+    const viewport = page.getViewport({scale:0.2});
+    const canvas = document.createElement('canvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
+    canvas.onclick = ()=>{ renderViewerPage(p); };
+    thumbs.appendChild(canvas);
+  }
+  await renderViewerPage(1);
+}
+async function renderViewerPage(num){
+  const page = await viewerState.pdfDoc.getPage(num);
+  const viewport = page.getViewport({scale: viewerState.scale});
+  const canvas = document.getElementById('viewerCanvas');
+  // ensure canvas has correct pixel size
+  canvas.width = viewport.width; canvas.height = viewport.height;
+  const ctx = canvas.getContext('2d');
+  // clear canvas first to avoid white page artifact
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  await page.render({canvasContext: ctx, viewport}).promise;
+  document.getElementById('viewerPageNum').textContent = num;
+  viewerState.pageNum = num;
+}
+function prevViewerPage(){ if(!viewerState.pdfDoc) return; if(viewerState.pageNum>1) renderViewerPage(viewerState.pageNum-1); }
+function nextViewerPage(){ if(!viewerState.pdfDoc) return; if(viewerState.pageNum<viewerState.pageCount) renderViewerPage(viewerState.pageNum+1); }
+function zoomInViewer(){ viewerState.scale = Math.min(3, viewerState.scale + 0.2); renderViewerPage(viewerState.pageNum); }
+function zoomOutViewer(){ viewerState.scale = Math.max(0.4, viewerState.scale - 0.2); renderViewerPage(viewerState.pageNum); }
+function closeViewer(){ document.getElementById('viewerModal').classList.remove('active'); viewerState = {pdfDoc:null,pageNum:1,pageCount:0,scale:1.2,currentBlob:null}; }
+
+/* Print viewer PDF (current blob) */
+async function printViewerPDF(){
+  if(!viewerState.currentBlob) return alert('No PDF loaded');
+  // create object URL and open new window for printing
+  const url = URL.createObjectURL(viewerState.currentBlob);
+  const w = window.open(url);
+  // after open focus and print
+  w.addEventListener('load', ()=>{ w.print(); setTimeout(()=>w.close(), 1500); });
+}
+
+/* view a file from history by index */
+async function viewItem(index){
+  const meta = loadHistory()[index]; if(!meta) return alert('File not found');
+  const blob = await idbGet(meta.key);
+  if(!blob) return alert('Blob missing');
+  if((meta.name||'').toLowerCase().endsWith('.pdf') || blob.type === 'application/pdf'){
+    await openViewerBlob(new File([blob], meta.name, {type: blob.type}), meta.name);
+  } else {
+    // non-PDF — open in new tab
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  }
+}
+
+/* helper to open the most recent file produced */
+async function viewLatest(){ const list=loadHistory(); if(!list.length) return; await viewItem(0); }
+
+/* ====================================================
+   Read+Edit PDF (in openpdf tool) — improved loading / rendering
+   ==================================================== */
+let _edit = { pdf:null, bytes:null, pagesNotes:[], scale:1.2, pageSizes:[], current:0 };
+async function loadPDFForEdit(){
+  const f = document.getElementById('readerFile').files[0]; if(!f) return alert('Choose a PDF');
+  _edit.bytes = new Uint8Array(await f.arrayBuffer());
+  _edit.pdf = await pdfjsLib.getDocument({data:_edit.bytes}).promise;
+  const thumbs = document.getElementById('thumbs'); thumbs.innerHTML = '';
+  _edit.pageSizes = [];
+  for(let p=1;p<=_edit.pdf.numPages;p++){
+    const page = await _edit.pdf.getPage(p);
+    const vsmall = page.getViewport({scale:0.25});
+    const canvas = document.createElement('canvas'); canvas.width=vsmall.width; canvas.height=vsmall.height;
+    await page.render({canvasContext: canvas.getContext('2d'), viewport:vsmall}).promise;
+    canvas.onclick = ()=>renderEditPage(p-1);
+    thumbs.appendChild(canvas);
+    const vfull = page.getViewport({scale:1});
+    _edit.pageSizes.push({w:vfull.width,h:vfull.height});
+  }
+  _edit.pagesNotes = Array(_edit.pdf.numPages).fill(null).map(()=>[]);
+  document.getElementById('viewerWrap').style.display='flex';
+  renderEditPage(0);
+}
+async function renderEditPage(index){
+  _edit.current = index;
+  const page = await _edit.pdf.getPage(index+1);
+  const viewport = page.getViewport({scale:_edit.scale});
+  const canvas = document.getElementById('pdfCanvas'); canvas.width = viewport.width; canvas.height = viewport.height;
+  const ctx = canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height);
+  await page.render({canvasContext: ctx, viewport}).promise;
+  document.getElementById('editPageInfo').textContent = `Page ${index+1} / ${_edit.pdf.numPages}`;
+  // clear text layer and add notes
+  const layer = document.getElementById('textLayer'); layer.innerHTML=''; layer.style.width = canvas.width+'px'; layer.style.height = canvas.height+'px';
+  const notes = _edit.pagesNotes[index] || [];
+  notes.forEach(n=>createNoteElement(n, index));
+}
+function addTextNote(){
+  if(!_edit.pdf) return alert('Open a PDF to edit');
+  const note = {x:40,y:40,w:160,h:48,text:'Edit me'};
+  _edit.pagesNotes[_edit.current].push(note);
+  createNoteElement(note, _edit.current);
+}
+function createNoteElement(note, pageIndex){
+  const layer = document.getElementById('textLayer');
+  const el = document.createElement('div'); el.className='note';
+  el.style.left = note.x+'px'; el.style.top = note.y+'px'; el.style.width = note.w+'px'; el.style.height = note.h+'px';
+  el.innerHTML = `<textarea>${note.text||''}</textarea>`;
+  // drag
+  let dragging=false, sx=0, sy=0;
+  el.addEventListener('mousedown', e=>{ dragging=true; sx=e.clientX-note.x; sy=e.clientY-note.y; });
+  window.addEventListener('mouseup', ()=>dragging=false);
+  window.addEventListener('mousemove', e=>{ if(!dragging) return; note.x = e.clientX - sx; note.y = e.clientY - sy; el.style.left = note.x+'px'; el.style.top = note.y+'px'; });
+  el.querySelector('textarea').addEventListener('input', e=>note.text = e.target.value);
+  el.addEventListener('dblclick', ()=>{
+    if(confirm('Delete this text box?')){ const arr=_edit.pagesNotes[pageIndex]; const i=arr.indexOf(note); if(i>-1) arr.splice(i,1); el.remove(); }
+  });
+  layer.appendChild(el);
+}
+function prevEditPage(){ if(!_edit.pdf) return; if(_edit.current>0) renderEditPage(_edit.current-1); }
+function nextEditPage(){ if(!_edit.pdf) return; if(_edit.current < _edit.pdf.numPages-1) renderEditPage(_edit.current+1); }
+function zoomIn(){ _edit.scale = Math.min(3, _edit.scale+0.2); renderEditPage(_edit.current); }
+function zoomOut(){ _edit.scale = Math.max(0.4, _edit.scale-0.2); renderEditPage(_edit.current); }
+async function saveEditedPDF(){
+  if(!_edit.pdf) return alert('Open a PDF first');
+  const pdfDoc = await PDFLib.PDFDocument.load(_edit.bytes);
+  for(let p=0;p<pdfDoc.getPageCount();p++){
+    const page = pdfDoc.getPage(p);
+    const pageSize = _edit.pageSizes[p];
+    const canvas = document.getElementById('pdfCanvas');
+    const scaleFactor = pageSize.w / canvas.width;
+    const notes = _edit.pagesNotes[p] || [];
+    notes.forEach(n=>{
+      const x = n.x * scaleFactor, y = (canvas.height - n.y - n.h) * scaleFactor; // invert y
+      const width = n.w * scaleFactor, height = n.h * scaleFactor;
+      page.drawText(n.text||'', { x: x+6, y: y+height-18, size: 14, color: PDFLib.rgb(0,0,0) });
+      page.drawRectangle({x, y, width, height, borderColor: PDFLib.rgb(0.12,0.68,0.36), borderWidth: 0.5, color: PDFLib.rgb(0.87,1,0.94), opacity:0.15});
+    });
+  }
+  const bytes = await pdfDoc.save();
+  const blob = new Blob([bytes], {type:'application/pdf'});
+  await addToHistory({name:`edited-${Date.now()}.pdf`, blob});
+  alert('Successfully your file is created');
+}
+
+/* Print current edit page (renders canvas data to new window and print) */
+function printCurrentEditPage(){
+  const canvas = document.getElementById('pdfCanvas');
+  if(!canvas) return alert('No page to print');
+  const dataURL = canvas.toDataURL('application/pdf') || canvas.toDataURL('image/png');
+  const w = window.open('');
+  w.document.write(`<img src="${canvas.toDataURL('image/png')}" style="max-width:100%"/>`);
+  w.document.close();
+  w.focus();
+  w.print();
+  setTimeout(()=>w.close(), 1000);
+}
+
+/* ====================================================
+   Rating + Share
+   ==================================================== */
+function openRateModal(){ document.getElementById('rateOverlay').classList.add('active'); initStars(); }
+function closeRate(){ document.getElementById('rateOverlay').classList.remove('active'); }
+function initStars(){ const saved=Number(localStorage.getItem('spdf_rating')||0); document.querySelectorAll('#stars .star').forEach(st=>{ st.classList.toggle('active', Number(st.dataset.s)<=saved); st.onclick=()=>{ const v=Number(st.dataset.s); document.querySelectorAll('#stars .star').forEach(x=>x.classList.toggle('active', Number(x.dataset.s)<=v)); document.getElementById('rateOverlay').dataset.value=v; document.getElementById('rateNote').textContent=`Selected: ${v} star(s)`; }; }); }
+function saveRating(){ const v=Number(document.getElementById('rateOverlay').dataset.value||0); if(!v){ alert('Choose stars'); return; } localStorage.setItem('spdf_rating', String(v)); document.getElementById('rateNote').textContent=`Thanks! You rated ${v}/5 ⭐`; setTimeout(closeRate,700); }
+function shareApp(){ const url=location.href; if(navigator.share){ navigator.share({title:'Image to PDFs', text:'Try this PDF toolkit', url}).catch(()=>{}); } else { navigator.clipboard.writeText(url).then(()=> alert('Link copied!')); } }
+
+/* ====================================================
+   Utilities + init
+   ==================================================== */
+function escapeHtml(s){ return (s||'').replace(/[&<>]/g, m=> ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m])); }
+document.addEventListener('DOMContentLoaded', async ()=>{
+  applyTheme(localStorage.getItem(THEME_KEY)||'dark');
+  await idbOpen();
+  renderUserBox();
+  renderHistory();
+  if(!currentSession()) openLogin();
+  // close quick menu outside click
+  document.addEventListener('click', (e)=>{ if(!e.target.closest('#quickMenu') && !e.target.closest('#fabBtn')) hideQuick(); });
+  // wire zip button default
+  document.getElementById('zipAllBtn').disabled = true;
+});
+
+/* Small helpers for images and blobs */
+function fileToDataURL(file){ return new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(file); }); }
+function dataURLtoBlob(dataurl){ const arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]); let n = bstr.length, u8arr = new Uint8Array(n); while(n--) u8arr[n] = bstr.charCodeAt(n); return new Blob([u8arr], {type:mime}); }
+function bitmapToJpegDataURL(bitmap, quality){ return new Promise((res,rej)=>{ try{ const canvas=document.createElement('canvas'); canvas.width=bitmap.width; canvas.height=bitmap.height; const g=canvas.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,canvas.width,canvas.height); g.drawImage(bitmap,0,0); canvas.toBlob(b=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); }, 'image/jpeg', quality); }catch(e){rej(e);} }); }
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+</script>
+</body>
+</html>     
